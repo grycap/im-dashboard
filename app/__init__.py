@@ -645,7 +645,7 @@ def create_app(oidc_blueprint=None):
                 except KeyError:
                     pass
 
-            if node["type"] == "tosca.nodes.ec3.ElasticCluster":
+            if node["type"] in ["tosca.nodes.ec3.ElasticCluster", "tosca.nodes.ec3.K8sElasticCluster"]:
                 if "im_auth" in node["properties"]:
                     node["properties"]["im_auth"] = "redacted"
                 if "auth_token" in node["properties"]:
