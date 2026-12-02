@@ -1119,7 +1119,8 @@ def create_app(oidc_blueprint=None):
         for input_name, input_params in template_inputs.items():
             secret_value = file_data.get(input_name, form_data.get(input_name))
             has_secret = input_name in file_data or form_data.get(input_name)
-            if input_params.get("tag_type") == "secret" and has_secret:
+            tag_type = input_params.get("tag_type")
+            if tag_type in ("secret", "secret_text") and has_secret:
                 if form_data.get(input_name, "").startswith("ott://"):
                     continue
                 token, path = ott.write_data(access_token, secret_value, num_uses=2, ttl="2h")
@@ -1134,7 +1135,8 @@ def create_app(oidc_blueprint=None):
             file_data = {}
 
         for input_name, input_params in template_inputs.items():
-            if input_params.get("tag_type") == "secret" and (form_data.get(input_name) or input_name in file_data):
+            tag_type = input_params.get("tag_type")
+            if tag_type in ("secret", "secret_text") and (form_data.get(input_name) or input_name in file_data):
                 form_data[input_name] = "secret"
 
         return form_data
