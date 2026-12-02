@@ -633,7 +633,10 @@ def create_app(oidc_blueprint=None):
         # TODO: Replace using this regexp
         # AKID: (?<![A-Z0-9])[A-Z0-9]{20}(?![A-Z0-9])
         # SK:   (?<![A-Za-z0-9/+=])[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])
-        data = yaml.full_load(template)
+        if isinstance(template, dict):
+            data = copy.deepcopy(template)
+        else:
+            data = yaml.full_load(template)
 
         for node in list(data['topology_template']['node_templates'].values()):
             if node["type"] == "tosca.nodes.indigo.LRMS.FrontEnd.Kubernetes":
