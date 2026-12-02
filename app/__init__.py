@@ -659,7 +659,10 @@ def create_app(oidc_blueprint=None):
                 except KeyError:
                     pass
 
-        return yaml.dump(data, default_flow_style=False, sort_keys=False)
+        if isinstance(template, dict):
+            return data
+        else:
+            return yaml.dump(data, default_flow_style=False, sort_keys=False)
 
     @app.route('/template/<infid>')
     @authorized_with_valid_token
