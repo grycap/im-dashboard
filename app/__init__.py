@@ -1191,7 +1191,7 @@ def create_app(oidc_blueprint=None):
         try:
             template = _get_template(cred_id)
             if template is not None:
-                return Markup(yaml.dump(template, default_flow_style=False, sort_keys=False,
+                return Markup(yaml.dump(hide_sensitive_data(template), default_flow_style=False, sort_keys=False,
                                         indent=4, allow_unicode=True, width=160))
             else:
                 return "Error loading TOSCA template"
@@ -1303,7 +1303,7 @@ def create_app(oidc_blueprint=None):
         auth_data = utils.getUserAuthData(access_token, cred, get_cred_id(), cred_id, True, False)
 
         for node in list(template['topology_template']['node_templates'].values()):
-            if node["type"] == "tosca.nodes.ec3.ElasticCluster":
+            if node["type"] in ["tosca.nodes.ec3.ElasticCluster", "tosca.nodes.ec3.K8sElasticCluster"]:
                 if "properties" not in node:
                     node["properties"] = {}
                 token, path = ott.write_data(access_token, auth_data)
