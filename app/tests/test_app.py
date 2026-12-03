@@ -780,9 +780,10 @@ class IMDashboardTests(unittest.TestCase):
         api_token = payload["topology_template"]["inputs"]["api_token"]["default"]
         self.assertEqual("ott://localhost/secret/secret_path?token=ott_token", api_token)
         self.assertEqual(2, write_data.call_count)
-        self.assertEqual(b"plain secret\n", write_data.call_args_list[0][0][1])
-        self.assertEqual({"num_uses": 2, "ttl": "2h"}, write_data.call_args_list[0][1])
-        self.assertEqual("plain text secret", write_data.call_args_list[1][0][1])
+        written_secrets = [call_args[0][1] for call_args in write_data.call_args_list]
+        self.assertCountEqual([b"plain secret\n", "plain text secret"], written_secrets)
+        for call_args in write_data.call_args_list:
+            self.assertEqual({"num_uses": 2, "ttl": "2h"}, call_args[1])
 
     @patch("app.utils.avatar")
     @patch("app.db_cred.DBCredentials.get_creds")
