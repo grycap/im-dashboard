@@ -53,7 +53,7 @@
 
     <!-- secret text type -->
     {% elif value.tag_type == "secret_text" %}
-      <input type="text" class="form-control" id="{{key}}" name="{{key}}" aria-describedby="help{{key}}" {% if value.required %}required{%endif%} {% if value.enabled_by is defined %}disabled data-enabled-by="{{value.enabled_by}}"{%endif%}/>
+      <input type="password" class="form-control" id="{{key}}" name="{{key}}" aria-describedby="help{{key}}" {% if value.required %}required{%endif%} {% if value.enabled_by is defined %}disabled data-enabled-by="{{value.enabled_by}}"{%endif%}/>
     <!-- end secret text type -->
 
     <!-- userid type -->
