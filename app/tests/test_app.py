@@ -743,19 +743,15 @@ class IMDashboardTests(unittest.TestCase):
             "metadata": {
                 "tabs": {
                     "General": [
-                        {
-                            "password": {
-                                "tag_type": "secret"
-                            }
-                        }
+                        {"password": {"tag_type": "secret"}},
+                        {"api_token": {"tag_type": "secret_text"}}
                     ]
                 }
             },
             "topology_template": {
                 "inputs": {
-                    "password": {
-                        "type": "string"
-                    }
+                    "password": {"type": "string"},
+                    "api_token": {"type": "string"}
                 },
                 "node_templates": {
                     "simple_node": {
@@ -772,7 +768,8 @@ class IMDashboardTests(unittest.TestCase):
                   'extra_opts.selectedCred': 'credid',
                   'infra_name': 'some_infra',
                   'tosca': yaml.safe_dump(template),
-                  'password': (io.BytesIO(b"plain secret\n"), "secret.txt")}
+                  'password': (io.BytesIO(b"plain secret\n"), "secret.txt"),
+                  'api_token': 'plain text secret'}
 
         res = self.client.post('/submit?template=tosca.yml', data=params)
 
@@ -780,9 +777,13 @@ class IMDashboardTests(unittest.TestCase):
         payload = yaml.safe_load(post.call_args_list[0][1]["data"])
         password = payload["topology_template"]["inputs"]["password"]["default"]
         self.assertEqual("ott://localhost/secret/secret_path?token=ott_token", password)
-        write_data.assert_called_once()
-        self.assertEqual(b"plain secret\n", write_data.call_args_list[0][0][1])
-        self.assertEqual({"num_uses": 2, "ttl": "2h"}, write_data.call_args_list[0][1])
+        api_token = payload["topology_template"]["inputs"]["api_token"]["default"]
+        self.assertEqual("ott://localhost/secret/secret_path?token=ott_token", api_token)
+        self.assertEqual(2, write_data.call_count)
+        written_secrets = [call_args[0][1] for call_args in write_data.call_args_list]
+        self.assertCountEqual([b"plain secret\n", "plain text secret"], written_secrets)
+        for call_args in write_data.call_args_list:
+            self.assertEqual({"num_uses": 2, "ttl": "2h"}, call_args[1])
 
     @patch("app.utils.avatar")
     @patch("app.db_cred.DBCredentials.get_creds")
