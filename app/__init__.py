@@ -633,7 +633,10 @@ def create_app(oidc_blueprint=None):
         # TODO: Replace using this regexp
         # AKID: (?<![A-Z0-9])[A-Z0-9]{20}(?![A-Z0-9])
         # SK:   (?<![A-Za-z0-9/+=])[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])
-        data = yaml.full_load(template)
+        if isinstance(template, dict):
+            data = copy.deepcopy(template)
+        else:
+            data = yaml.full_load(template)
 
         for node in list(data['topology_template']['node_templates'].values()):
             if node["type"] == "tosca.nodes.indigo.LRMS.FrontEnd.Kubernetes":
@@ -645,7 +648,7 @@ def create_app(oidc_blueprint=None):
                 except KeyError:
                     pass
 
-            if node["type"] == "tosca.nodes.ec3.ElasticCluster":
+            if node["type"] in ["tosca.nodes.ec3.ElasticCluster", "tosca.nodes.ec3.K8sElasticCluster"]:
                 if "im_auth" in node["properties"]:
                     node["properties"]["im_auth"] = "redacted"
                 if "auth_token" in node["properties"]:
@@ -656,7 +659,10 @@ def create_app(oidc_blueprint=None):
                 except KeyError:
                     pass
 
-        return yaml.dump(data, default_flow_style=False, sort_keys=False)
+        if isinstance(template, dict):
+            return data
+        else:
+            return yaml.dump(data, default_flow_style=False, sort_keys=False)
 
     @app.route('/template/<infid>')
     @authorized_with_valid_token
@@ -1113,7 +1119,8 @@ def create_app(oidc_blueprint=None):
         for input_name, input_params in template_inputs.items():
             secret_value = file_data.get(input_name, form_data.get(input_name))
             has_secret = input_name in file_data or form_data.get(input_name)
-            if input_params.get("tag_type") == "secret" and has_secret:
+            tag_type = input_params.get("tag_type")
+            if tag_type in ("secret", "secret_text") and has_secret:
                 if form_data.get(input_name, "").startswith("ott://"):
                     continue
                 token, path = ott.write_data(access_token, secret_value, num_uses=2, ttl="2h")
@@ -1128,7 +1135,8 @@ def create_app(oidc_blueprint=None):
             file_data = {}
 
         for input_name, input_params in template_inputs.items():
-            if input_params.get("tag_type") == "secret" and (form_data.get(input_name) or input_name in file_data):
+            tag_type = input_params.get("tag_type")
+            if tag_type in ("secret", "secret_text") and (form_data.get(input_name) or input_name in file_data):
                 form_data[input_name] = "secret"
 
         return form_data
@@ -1191,7 +1199,7 @@ def create_app(oidc_blueprint=None):
         try:
             template = _get_template(cred_id)
             if template is not None:
-                return Markup(yaml.dump(template, default_flow_style=False, sort_keys=False,
+                return Markup(yaml.dump(hide_sensitive_data(template), default_flow_style=False, sort_keys=False,
                                         indent=4, allow_unicode=True, width=160))
             else:
                 return "Error loading TOSCA template"
@@ -1303,7 +1311,7 @@ def create_app(oidc_blueprint=None):
         auth_data = utils.getUserAuthData(access_token, cred, get_cred_id(), cred_id, True, False)
 
         for node in list(template['topology_template']['node_templates'].values()):
-            if node["type"] == "tosca.nodes.ec3.ElasticCluster":
+            if node["type"] in ["tosca.nodes.ec3.ElasticCluster", "tosca.nodes.ec3.K8sElasticCluster"]:
                 if "properties" not in node:
                     node["properties"] = {}
                 token, path = ott.write_data(access_token, auth_data)
@@ -1389,20 +1397,31 @@ def create_app(oidc_blueprint=None):
         return template
 
     def add_ssh_keys_to_template(template):
+        """Add SSH-key application nodes and order software after them."""
+        tosca_tpl = ToscaTemplate(yaml_dict_tpl=copy.deepcopy(template))
+        node_templates = template['topology_template']['node_templates']
+        software_nodes = []
+        for node in tosca_tpl.nodetemplates:
+            root_type = utils.get_tosca_root_parent_type(node).type
+            if root_type == "tosca.nodes.SoftwareComponent":
+                software_nodes.append(node.name)
+
+        computers = [name for name, node in node_templates.items()
+                     if node["type"] in ["tosca.nodes.indigo.Compute", "tosca.nodes.Compute"]]
+
         for num, _, sshkey in ssh_key.get_ssh_keys(session['userid']):
             artifact = "https://raw.githubusercontent.com/grycap/ec3/tosca/tosca/artifacts/add_ssh_key.yml"
+            ssh_node_name = "dash_ssh_key_%s" % num
+            node_templates[ssh_node_name] = {
+                "type": "tosca.nodes.ec3.Application",
+                "interfaces": {"Standard": {"configure": {"implementation": artifact,
+                                                          "inputs": {"ssh_key": sshkey}}}},
+                "requirements": [{"host": computer} for computer in computers]
+            }
 
-            computers = []
-            for node_name, node in template['topology_template']['node_templates'].items():
-                if node["type"] in ["tosca.nodes.indigo.Compute", "tosca.nodes.Compute"]:
-                    computers.append(node_name)
-
-            for computer in computers:
-                ssh_node = {"type": "tosca.nodes.ec3.Application",
-                            "interfaces": {"Standard": {"configure": {"implementation": artifact,
-                                                                      "inputs": {"ssh_key": sshkey}}}},
-                            "requirements": [{"host": computer}]}
-                template['topology_template']['node_templates']["dash_ssh_key_%s_%s" % (computer, num)] = ssh_node
+            for node_name in software_nodes:
+                requirements = node_templates[node_name].setdefault("requirements", [])
+                requirements.append({"dependency": ssh_node_name})
 
         return template
 
@@ -1956,7 +1975,7 @@ def create_app(oidc_blueprint=None):
             app.logger.warning("Error writing OTT token: %s" % ex)
 
         expires = int(oidc_blueprint.session.token["expires_in"])
-        token_btn = f'Copy your token to share (expires in { expires } secs): '
+        token_btn = f'Copy your token to share (expires in {expires} secs): '
         token_btn += ('<a class="btn btn-outline-success btn-sm" id="copyTokenBtn" ' +
                       'onclick="navigator.clipboard.writeText(\'' + token +
                       '\')"><i class="fa fa-copy"></i> Copy</a>')
