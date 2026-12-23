@@ -343,6 +343,10 @@ def create_app(oidc_blueprint=None):
                     nets += ": %s" % vminfo["net_interface.%s.ip" % cont]
                     del vminfo["net_interface.%s.ip" % cont]
 
+                    if "net_interface.%s.ipv6" % cont in vminfo:
+                        nets += " ,%s" % vminfo["net_interface.%s.ipv6" % cont]
+                        del vminfo["net_interface.%s.ipv6" % cont]
+
                     num_dns = 0
                     if "net_interface.%s.dns_name" % cont in vminfo:
                         nets += " (%s" % vminfo["net_interface.%s.dns_name" % cont]
